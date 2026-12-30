@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Live Broadcast</title>
+<title>Live Stream (WebSocket)</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
 body {
@@ -34,7 +34,7 @@ h1 {
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
-video {
+video, img {
     width: 100%;
     border-radius: 14px;
     background: #000;
@@ -95,10 +95,11 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 
 <div class="card">
     <h1>📹 بث مباشر</h1>
-    <video id="video" autoplay playsinline muted></video>
+    <video id="video" autoplay playsinline muted style="display:none;"></video>
+    <img id="img" style="display:none;" alt="">
 
     <div id="linkBox" class="link-box">
-        <span class="label">🔗 رابط المشاهدة (شاركه مع أي حد)</span>
+        <span class="label">🔗 رابط المشاهدة</span>
         <span id="linkText"></span>
     </div>
 
@@ -106,18 +107,20 @@ button:disabled { opacity: .6; cursor: not-allowed; }
     <div id="status" class="status"></div>
 </div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-
 <script>
+const WS_URL = "wss://ws.postman-echo.com/raw"; // سيرفر WebSocket عام مجاني (للاختبار)
+
 const video     = document.getElementById("video");
+const img       = document.getElementById("img");
 const startBtn  = document.getElementById("startBtn");
 const linkBox   = document.getElementById("linkBox");
 const linkText  = document.getElementById("linkText");
 const statusEl  = document.getElementById("status");
 
-let peer = null;
 let stream = null;
-let call = null;
+let interval = null;
+let ws = null;
+let roomId = "";
 
 function showStatus(text, type = "wait") {
     statusEl.textContent = text;
@@ -127,34 +130,8 @@ function showStatus(text, type = "wait") {
 function generateId() {
     const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
     let id = "";
-    for (let i = 0; i < 10; i++) id += chars[Math.floor(Math.random() * chars.length)];
-    return "omar-" + id;
-}
-
-function getPeerOptions() {
-    return {
-        host: "0.peerjs.com",
-        port: 443,
-        secure: true,
-        debug: 2,
-        config: {
-            iceServers: [
-                { urls: "stun:stun.l.google.com:19302" },
-                { urls: "stun:stun1.l.google.com:19302" },
-                { urls: "stun:global.stun.twilio.com:3478" },
-                {
-                    urls: [
-                        "turn:openrelay.metered.ca:80",
-                        "turn:openrelay.metered.ca:443",
-                        "turn:openrelay.metered.ca:443?transport=tcp"
-                    ],
-                    username: "openrelayproject",
-                    credential: "openrelayproject"
-                }
-            ],
-            iceCandidatePoolSize: 10
-        }
-    };
+    for (let i = 0; i < 8; i++) id += chars[Math.floor(Math.random() * chars.length)];
+    return id;
 }
 
 /* ===== المُرسل ===== */
@@ -163,49 +140,53 @@ async function startBroadcast() {
         showStatus("⏳ جاري تشغيل الكاميرا...", "wait");
 
         stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false
         });
 
         video.srcObject = stream;
+        video.style.display = "block";
         video.muted = true;
         await video.play();
 
-        showStatus("📡 جاري إنشاء البث...", "wait");
+        roomId = generateId();
+        const viewerUrl = window.location.origin + window.location.pathname + "?room=" + roomId;
+        linkText.textContent = viewerUrl;
+        linkBox.classList.add("show");
 
-        const peerId = generateId();
-        peer = new Peer(peerId, getPeerOptions());
+        linkBox.onclick = () => {
+            navigator.clipboard.writeText(viewerUrl);
+            showStatus("✅ تم نسخ الرابط", "ok");
+        };
 
-        peer.on("open", () => {
-            const viewerUrl = window.location.origin + window.location.pathname + "?id=" + peerId;
-            linkText.textContent = viewerUrl;
-            linkBox.classList.add("show");
-
-            linkBox.onclick = () => {
-                navigator.clipboard.writeText(viewerUrl);
-                showStatus("✅ تم نسخ الرابط", "ok");
-            };
-
+        ws = new WebSocket(WS_URL);
+        ws.onopen = () => {
             showStatus("🟢 البث نشط - شارك الرابط", "ok");
             startBtn.disabled = true;
             startBtn.textContent = "✅ شغال";
-        });
 
-        peer.on("call", (incoming) => {
-            call = incoming;
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d");
 
-            call.on("iceStateChanged", (state) => {
-                console.log("ICE state:", state);
-            });
+            interval = setInterval(async () => {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            call.answer(stream);
-            console.log("✅ Call answered");
-        });
+                const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.6));
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const base64 = reader.result.split(",")[1];
+                    ws.send(JSON.stringify({ room: roomId, frame: base64 }));
+                };
+                reader.readAsDataURL(blob);
+            }, 500); // 2 fps
+        };
 
-        peer.on("error", (err) => {
-            console.error(err);
-            showStatus("❌ " + err.type, "err");
-        });
+        ws.onerror = (e) => {
+            console.error(e);
+            showStatus("❌ خطأ في WebSocket", "err");
+        };
 
     } catch (err) {
         console.error(err);
@@ -214,58 +195,37 @@ async function startBroadcast() {
 }
 
 /* ===== المشاهد ===== */
-async function watchBroadcast(peerId) {
+async function watchBroadcast(rid) {
     showStatus("📡 جاري الاتصال بالبث...", "wait");
     startBtn.style.display = "none";
+    img.style.display = "block";
 
-    peer = new Peer(undefined, getPeerOptions());
+    ws = new WebSocket(WS_URL);
+    ws.onopen = () => {
+        showStatus("🟢 متصل - بث مباشر", "ok");
+    };
 
-    peer.on("open", () => {
-        showStatus("🔗 جاري الاتصال بالجهاز...", "wait");
-
-        call = peer.call(peerId, new MediaStream());
-
-        call.on("stream", (remoteStream) => {
-            console.log("✅ Stream received!");
-            video.srcObject = remoteStream;
-            video.muted = false;
-            video.play();
-            showStatus("✅ متصل - بث مباشر", "ok");
-        });
-
-        call.on("iceStateChanged", (state) => {
-            console.log("ICE state:", state);
-            if (state === "failed" || state === "disconnected") {
-                showStatus("⚠️ الاتصال فشل - جرب تاني", "err");
+    ws.onmessage = (e) => {
+        try {
+            const data = JSON.parse(e.data);
+            if (data.room === rid && data.frame) {
+                img.src = "data:image/jpeg;base64," + data.frame;
             }
-        });
+        } catch (err) {}
+    };
 
-        call.on("close", () => showStatus("📴 انتهى البث", "wait"));
-        call.on("error", (err) => {
-            console.error("Call error:", err);
-            showStatus("❌ " + err.type, "err");
-        });
-
-        // timeout لو مفيش stream في 15 ثانية
-        setTimeout(() => {
-            if (!video.srcObject) {
-                showStatus("⚠️ الاتصال بطيء - ممكن جدار الحماية يمنع", "err");
-            }
-        }, 15000);
-    });
-
-    peer.on("error", (err) => {
-        console.error(err);
-        showStatus("❌ " + err.type, "err");
-    });
+    ws.onerror = (e) => {
+        console.error(e);
+        showStatus("❌ خطأ في WebSocket", "err");
+    };
 }
 
 window.addEventListener("load", () => {
     const params = new URLSearchParams(window.location.search);
-    const peerId = params.get("id");
+    const rid = params.get("room");
 
-    if (peerId) {
-        watchBroadcast(peerId);
+    if (rid) {
+        watchBroadcast(rid);
     } else {
         startBtn.onclick = startBroadcast;
     }
