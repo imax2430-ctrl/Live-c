@@ -98,7 +98,7 @@ button:disabled { opacity: .6; cursor: not-allowed; }
     <video id="video" autoplay playsinline muted></video>
 
     <div id="linkBox" class="link-box">
-        <span class="label">🔗 رابط المشاهدة (شاركه مع أي حد في العالم)</span>
+        <span class="label">🔗 رابط المشاهدة (شاركه مع أي حد)</span>
         <span id="linkText"></span>
     </div>
 
@@ -141,17 +141,18 @@ function getPeerOptions() {
             iceServers: [
                 { urls: "stun:stun.l.google.com:19302" },
                 { urls: "stun:stun1.l.google.com:19302" },
+                { urls: "stun:global.stun.twilio.com:3478" },
                 {
-                    urls: "turn:openrelay.metered.ca:80",
-                    username: "openrelayproject",
-                    credential: "openrelayproject"
-                },
-                {
-                    urls: "turn:openrelay.metered.ca:443",
+                    urls: [
+                        "turn:openrelay.metered.ca:80",
+                        "turn:openrelay.metered.ca:443",
+                        "turn:openrelay.metered.ca:443?transport=tcp"
+                    ],
                     username: "openrelayproject",
                     credential: "openrelayproject"
                 }
-            ]
+            ],
+            iceCandidatePoolSize: 10
         }
     };
 }
@@ -185,19 +186,25 @@ async function startBroadcast() {
                 showStatus("✅ تم نسخ الرابط", "ok");
             };
 
-            showStatus("🟢 البث نشط - شارك الرابط مع أي حد", "ok");
+            showStatus("🟢 البث نشط - شارك الرابط", "ok");
             startBtn.disabled = true;
             startBtn.textContent = "✅ شغال";
         });
 
         peer.on("call", (incoming) => {
             call = incoming;
+
+            call.on("iceStateChanged", (state) => {
+                console.log("ICE state:", state);
+            });
+
             call.answer(stream);
+            console.log("✅ Call answered");
         });
 
         peer.on("error", (err) => {
-            showStatus("❌ " + err.type, "err");
             console.error(err);
+            showStatus("❌ " + err.type, "err");
         });
 
     } catch (err) {
@@ -208,25 +215,48 @@ async function startBroadcast() {
 
 /* ===== المشاهد ===== */
 async function watchBroadcast(peerId) {
-    showStatus("📡 جاري الاتصال...", "wait");
+    showStatus("📡 جاري الاتصال بالبث...", "wait");
     startBtn.style.display = "none";
 
     peer = new Peer(undefined, getPeerOptions());
 
     peer.on("open", () => {
+        showStatus("🔗 جاري الاتصال بالجهاز...", "wait");
+
         call = peer.call(peerId, new MediaStream());
+
         call.on("stream", (remoteStream) => {
+            console.log("✅ Stream received!");
             video.srcObject = remoteStream;
             video.muted = false;
             video.play();
             showStatus("✅ متصل - بث مباشر", "ok");
         });
+
+        call.on("iceStateChanged", (state) => {
+            console.log("ICE state:", state);
+            if (state === "failed" || state === "disconnected") {
+                showStatus("⚠️ الاتصال فشل - جرب تاني", "err");
+            }
+        });
+
         call.on("close", () => showStatus("📴 انتهى البث", "wait"));
+        call.on("error", (err) => {
+            console.error("Call error:", err);
+            showStatus("❌ " + err.type, "err");
+        });
+
+        // timeout لو مفيش stream في 15 ثانية
+        setTimeout(() => {
+            if (!video.srcObject) {
+                showStatus("⚠️ الاتصال بطيء - ممكن جدار الحماية يمنع", "err");
+            }
+        }, 15000);
     });
 
     peer.on("error", (err) => {
-        showStatus("❌ " + err.type, "err");
         console.error(err);
+        showStatus("❌ " + err.type, "err");
     });
 }
 
