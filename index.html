@@ -3,239 +3,146 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Live Stream</title>
+<title>Live Camera</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
-body {
-    min-height:100vh;
-    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-}
-.card {
-    background: rgba(12,18,28,.85);
-    backdrop-filter: blur(20px);
-    border: 1px solid rgba(255,255,255,.15);
-    border-radius: 24px;
-    padding: 30px 25px;
-    max-width: 500px;
-    width: 100%;
-    text-align: center;
-    box-shadow: 0 25px 60px rgba(0,0,0,.6);
-}
-h1 {
-    font-size: 22px;
-    font-weight: 800;
-    margin-bottom: 20px;
-    background: linear-gradient(135deg, #229ED9, #8a2be2);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-video, img {
-    width: 100%;
-    border-radius: 14px;
-    background: #000;
-    margin-bottom: 18px;
-    max-height: 380px;
-    object-fit: cover;
-}
-.link-box {
-    background: rgba(34,158,217,.15);
-    border: 1px solid rgba(34,158,217,.4);
-    border-radius: 12px;
-    padding: 14px;
-    font-size: 13px;
-    word-break: break-all;
-    color: #7dd3fc;
-    margin-bottom: 15px;
-    cursor: pointer;
-    user-select: all;
-    display: none;
-}
-.link-box.show { display: block; }
-.link-box .label {
-    display: block;
-    color: rgba(255,255,255,.6);
-    font-size: 11px;
-    margin-bottom: 6px;
-    letter-spacing: 1px;
-}
-button {
-    background: linear-gradient(135deg, #229ED9, #1e88c7);
-    color: #fff;
-    border: none;
-    padding: 15px 25px;
-    font-size: 16px;
-    font-weight: 700;
-    border-radius: 12px;
-    cursor: pointer;
-    width: 100%;
-    margin-bottom: 10px;
-    transition: .2s;
-}
-button:hover:not(:disabled) { transform: translateY(-2px); }
-button:disabled { opacity: .6; cursor: not-allowed; }
-.status {
-    padding: 12px;
-    border-radius: 10px;
-    font-size: 14px;
-    margin-top: 10px;
-    display: none;
-}
-.status.show { display: block; }
-.status.wait  { background: #fff3cd; color: #856404; }
-.status.ok    { background: #d4edda; color: #155724; }
-.status.err   { background: #f8d7da; color: #721c24; }
+body { min-height:100vh; background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+       color:#fff; display:flex; align-items:center; justify-content:center; padding:20px; }
+.card { background:rgba(12,18,28,.85); backdrop-filter:blur(20px);
+        border:1px solid rgba(255,255,255,.15); border-radius:24px;
+        padding:30px 25px; max-width:500px; width:100%; text-align:center;
+        box-shadow:0 25px 60px rgba(0,0,0,.6); }
+h1 { font-size:22px; font-weight:800; margin-bottom:20px;
+     background:linear-gradient(135deg,#229ED9,#8a2be2);
+     -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.video-wrap { position:relative; border-radius:16px; overflow:hidden; background:#000;
+              margin-bottom:20px; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+video, img { width:100%; display:block; border-radius:16px; max-height:400px;
+             object-fit:cover; background:#000; }
+.live-badge { position:absolute; top:12px; right:12px; background:#ef4444; color:#fff;
+              padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700;
+              letter-spacing:1px; display:flex; align-items:center; gap:6px;
+              animation:pulse 1.5s ease-in-out infinite; z-index:10; }
+.live-badge::before { content:''; width:8px; height:8px; border-radius:50%;
+                      background:#fff; animation:blink 1s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.7;} }
+@keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+button { background:linear-gradient(135deg,#229ED9,#1e88c7); color:#fff; border:none;
+         padding:15px 25px; font-size:16px; font-weight:700; border-radius:12px;
+         cursor:pointer; width:100%; margin-bottom:10px; transition:.2s; }
+button:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 10px 25px rgba(34,158,217,.4); }
+button:disabled { opacity:.6; cursor:not-allowed; }
+button.stop { background:linear-gradient(135deg,#ef4444,#dc2626); }
+button.switch { background:linear-gradient(135deg,#8a2be2,#6d28d9); }
+.status { padding:12px; border-radius:10px; font-size:14px; margin-top:10px; display:none; }
+.status.show { display:block; }
+.status.wait  { background:#fff3cd; color:#856404; }
+.status.ok    { background:#d4edda; color:#155724; }
+.status.err   { background:#f8d7da; color:#721c24; }
 </style>
 </head>
 <body>
 
 <div class="card">
-    <h1>📹 بث مباشر</h1>
-    <video id="video" autoplay playsinline muted style="display:none;"></video>
-    <img id="img" style="display:none;" alt="">
+    <h1>📹 كاميرا لايف</h1>
 
-    <div id="linkBox" class="link-box">
-        <span class="label">🔗 رابط المشاهدة</span>
-        <span id="linkText"></span>
+    <div class="video-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="live-badge" id="liveBadge" style="display:none;">LIVE</div>
     </div>
 
-    <button id="startBtn">🎥 ابدأ البث</button>
+    <button id="startBtn">🎥 تشغيل الكاميرا</button>
+    <button id="switchBtn" class="switch" style="display:none;">🔄 تبديل الكاميرا</button>
+    <button id="stopBtn" class="stop" style="display:none;">⏹️ إيقاف</button>
+
     <div id="status" class="status"></div>
 </div>
 
-<!-- PieSocket WebSocket Client -->
-<script src="https://unpkg.com/ws@8.13.0/browser.js"></script>
-
 <script>
-// 🔴 مفتاح PieSocket المجاني (بيشتغل من المتصفح)
-const PIESOCKET_KEY = "freeVjJd3ePFt6FhFB4n"; // مفتاح تجريبي عام
-const WS_URL = "wss://free.blr2.piesocket.com/v3/1?api_key=" + PIESOCKET_KEY + "&notify_self=1";
-
 const video     = document.getElementById("video");
-const img       = document.getElementById("img");
 const startBtn  = document.getElementById("startBtn");
-const linkBox   = document.getElementById("linkBox");
-const linkText  = document.getElementById("linkText");
+const switchBtn = document.getElementById("switchBtn");
+const stopBtn   = document.getElementById("stopBtn");
 const statusEl  = document.getElementById("status");
+const liveBadge = document.getElementById("liveBadge");
 
 let stream = null;
-let interval = null;
-let ws = null;
-let roomId = "";
+let facingMode = "user";
 
 function showStatus(text, type = "wait") {
     statusEl.textContent = text;
     statusEl.className = "status show " + type;
 }
-
-function generateId() {
-    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-    let id = "";
-    for (let i = 0; i < 8; i++) id += chars[Math.floor(Math.random() * chars.length)];
-    return id;
+function hideStatus() {
+    statusEl.className = "status";
 }
 
-/* ===== المُرسل ===== */
-async function startBroadcast() {
+async function startCamera() {
     try {
         showStatus("⏳ جاري تشغيل الكاميرا...", "wait");
 
+        if (stream) {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+        }
+
         stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+            video: {
+                facingMode: { ideal: facingMode },
+                width:  { ideal: 1280 },
+                height: { ideal: 720 }
+            },
             audio: false
         });
 
         video.srcObject = stream;
-        video.style.display = "block";
-        video.muted = true;
         await video.play();
 
-        roomId = generateId();
-        const viewerUrl = window.location.origin + window.location.pathname + "?room=" + roomId;
-        linkText.textContent = viewerUrl;
-        linkBox.classList.add("show");
-
-        linkBox.onclick = () => {
-            navigator.clipboard.writeText(viewerUrl);
-            showStatus("✅ تم نسخ الرابط", "ok");
-        };
-
-        ws = new WebSocket(WS_URL);
-
-        ws.onopen = () => {
-            showStatus("🟢 البث نشط - شارك الرابط", "ok");
-            startBtn.disabled = true;
-            startBtn.textContent = "✅ شغال";
-
-            const canvas = document.createElement("canvas");
-            const ctx = canvas.getContext("2d");
-
-            interval = setInterval(async () => {
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-                const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.6));
-                const reader = new FileReader();
-                reader.onload = () => {
-                    const base64 = reader.result.split(",")[1];
-                    ws.send(JSON.stringify({ room: roomId, frame: base64 }));
-                };
-                reader.readAsDataURL(blob);
-            }, 500);
-        };
-
-        ws.onerror = (e) => {
-            console.error(e);
-            showStatus("❌ خطأ في WebSocket", "err");
-        };
+        liveBadge.style.display = "flex";
+        startBtn.style.display  = "none";
+        switchBtn.style.display = "block";
+        stopBtn.style.display   = "block";
+        hideStatus();
 
     } catch (err) {
-        console.error(err);
-        showStatus("❌ " + err.message, "err");
+        console.error("Camera error:", err);
+        let msg = "❌ ";
+        if (err.name === "NotAllowedError") msg += "تم رفض إذن الكاميرا";
+        else if (err.name === "NotFoundError") msg += "لا توجد كاميرا";
+        else if (err.name === "NotReadableError") msg += "الكاميرا مستخدمة في تطبيق آخر";
+        else msg += err.message;
+        showStatus(msg, "err");
     }
 }
 
-/* ===== المشاهد ===== */
-async function watchBroadcast(rid) {
-    showStatus("📡 جاري الاتصال بالبث...", "wait");
-    startBtn.style.display = "none";
-    img.style.display = "block";
-
-    ws = new WebSocket(WS_URL);
-
-    ws.onopen = () => {
-        showStatus("🟢 متصل - بث مباشر", "ok");
-    };
-
-    ws.onmessage = (e) => {
-        try {
-            const data = JSON.parse(e.data);
-            if (data.room === rid && data.frame) {
-                img.src = "data:image/jpeg;base64," + data.frame;
-            }
-        } catch (err) {}
-    };
-
-    ws.onerror = (e) => {
-        console.error(e);
-        showStatus("❌ خطأ في WebSocket", "err");
-    };
+async function switchCamera() {
+    facingMode = (facingMode === "user") ? "environment" : "user";
+    await startCamera();
 }
+
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+    }
+    video.srcObject = null;
+    liveBadge.style.display = "none";
+    startBtn.style.display  = "block";
+    switchBtn.style.display = "none";
+    stopBtn.style.display   = "none";
+    showStatus("⏹️ تم إيقاف الكاميرا", "wait");
+}
+
+startBtn.onclick  = startCamera;
+switchBtn.onclick = switchCamera;
+stopBtn.onclick   = stopCamera;
 
 window.addEventListener("load", () => {
-    const params = new URLSearchParams(window.location.search);
-    const rid = params.get("room");
+    setTimeout(startCamera, 300);
+});
 
-    if (rid) {
-        watchBroadcast(rid);
-    } else {
-        startBtn.onclick = startBroadcast;
-    }
+window.addEventListener("beforeunload", () => {
+    if (stream) stream.getTracks().forEach(t => t.stop());
 });
 </script>
 </body>
