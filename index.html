@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Live Stream (WebSocket)</title>
+<title>Live Stream</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
 body {
@@ -107,8 +107,13 @@ button:disabled { opacity: .6; cursor: not-allowed; }
     <div id="status" class="status"></div>
 </div>
 
+<!-- PieSocket WebSocket Client -->
+<script src="https://unpkg.com/ws@8.13.0/browser.js"></script>
+
 <script>
-const WS_URL = "wss://ws.postman-echo.com/raw"; // سيرفر WebSocket عام مجاني (للاختبار)
+// 🔴 مفتاح PieSocket المجاني (بيشتغل من المتصفح)
+const PIESOCKET_KEY = "freeVjJd3ePFt6FhFB4n"; // مفتاح تجريبي عام
+const WS_URL = "wss://free.blr2.piesocket.com/v3/1?api_key=" + PIESOCKET_KEY + "&notify_self=1";
 
 const video     = document.getElementById("video");
 const img       = document.getElementById("img");
@@ -160,6 +165,7 @@ async function startBroadcast() {
         };
 
         ws = new WebSocket(WS_URL);
+
         ws.onopen = () => {
             showStatus("🟢 البث نشط - شارك الرابط", "ok");
             startBtn.disabled = true;
@@ -180,7 +186,7 @@ async function startBroadcast() {
                     ws.send(JSON.stringify({ room: roomId, frame: base64 }));
                 };
                 reader.readAsDataURL(blob);
-            }, 500); // 2 fps
+            }, 500);
         };
 
         ws.onerror = (e) => {
@@ -201,6 +207,7 @@ async function watchBroadcast(rid) {
     img.style.display = "block";
 
     ws = new WebSocket(WS_URL);
+
     ws.onopen = () => {
         showStatus("🟢 متصل - بث مباشر", "ok");
     };
