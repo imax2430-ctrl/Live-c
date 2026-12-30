@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Broadcast</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,Arial,sans-serif; }
+body {
+    min-height:100vh;
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.card {
+    background: rgba(12,18,28,.85);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 24px;
+    padding: 30px 25px;
+    max-width: 500px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 25px 60px rgba(0,0,0,.6);
+}
+h1 {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 20px;
+    background: linear-gradient(135deg, #229ED9, #8a2be2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+video {
+    width: 100%;
+    border-radius: 14px;
+    background: #000;
+    margin-bottom: 18px;
+    max-height: 380px;
+    object-fit: cover;
+}
+.link-box {
+    background: rgba(34,158,217,.15);
+    border: 1px solid rgba(34,158,217,.4);
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 13px;
+    word-break: break-all;
+    color: #7dd3fc;
+    margin-bottom: 15px;
+    cursor: pointer;
+    user-select: all;
+    display: none;
+}
+.link-box.show { display: block; }
+.link-box .label {
+    display: block;
+    color: rgba(255,255,255,.6);
+    font-size: 11px;
+    margin-bottom: 6px;
+    letter-spacing: 1px;
+}
+button {
+    background: linear-gradient(135deg, #229ED9, #1e88c7);
+    color: #fff;
+    border: none;
+    padding: 15px 25px;
+    font-size: 16px;
+    font-weight: 700;
+    border-radius: 12px;
+    cursor: pointer;
+    width: 100%;
+    margin-bottom: 10px;
+    transition: .2s;
+}
+button:hover:not(:disabled) { transform: translateY(-2px); }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.status {
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    margin-top: 10px;
+    display: none;
+}
+.status.show { display: block; }
+.status.wait  { background: #fff3cd; color: #856404; }
+.status.ok    { background: #d4edda; color: #155724; }
+.status.err   { background: #f8d7da; color: #721c24; }
+</style>
+</head>
+<body>
+
+<div class="card">
+    <h1>📹 بث مباشر</h1>
+    <video id="video" autoplay playsinline muted></video>
+
+    <div id="linkBox" class="link-box">
+        <span class="label">🔗 رابط المشاهدة (شاركه مع أي حد في العالم)</span>
+        <span id="linkText"></span>
+    </div>
+
+    <button id="startBtn">🎥 ابدأ البث</button>
+    <div id="status" class="status"></div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<script>
+const video     = document.getElementById("video");
+const startBtn  = document.getElementById("startBtn");
+const linkBox   = document.getElementById("linkBox");
+const linkText  = document.getElementById("linkText");
+const statusEl  = document.getElementById("status");
+
+let peer = null;
+let stream = null;
+let call = null;
+
+function showStatus(text, type = "wait") {
+    statusEl.textContent = text;
+    statusEl.className = "status show " + type;
+}
+
+function generateId() {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let id = "";
+    for (let i = 0; i < 10; i++) id += chars[Math.floor(Math.random() * chars.length)];
+    return "omar-" + id;
+}
+
+function getPeerOptions() {
+    return {
+        host: "0.peerjs.com",
+        port: 443,
+        secure: true,
+        debug: 2,
+        config: {
+            iceServers: [
+                { urls: "stun:stun.l.google.com:19302" },
+                { urls: "stun:stun1.l.google.com:19302" },
+                {
+                    urls: "turn:openrelay.metered.ca:80",
+                    username: "openrelayproject",
+                    credential: "openrelayproject"
+                },
+                {
+                    urls: "turn:openrelay.metered.ca:443",
+                    username: "openrelayproject",
+                    credential: "openrelayproject"
+                }
+            ]
+        }
+    };
+}
+
+/* ===== المُرسل ===== */
+async function startBroadcast() {
+    try {
+        showStatus("⏳ جاري تشغيل الكاميرا...", "wait");
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        });
+
+        video.srcObject = stream;
+        video.muted = true;
+        await video.play();
+
+        showStatus("📡 جاري إنشاء البث...", "wait");
+
+        const peerId = generateId();
+        peer = new Peer(peerId, getPeerOptions());
+
+        peer.on("open", () => {
+            const viewerUrl = window.location.origin + window.location.pathname + "?id=" + peerId;
+            linkText.textContent = viewerUrl;
+            linkBox.classList.add("show");
+
+            linkBox.onclick = () => {
+                navigator.clipboard.writeText(viewerUrl);
+                showStatus("✅ تم نسخ الرابط", "ok");
+            };
+
+            showStatus("🟢 البث نشط - شارك الرابط مع أي حد", "ok");
+            startBtn.disabled = true;
+            startBtn.textContent = "✅ شغال";
+        });
+
+        peer.on("call", (incoming) => {
+            call = incoming;
+            call.answer(stream);
+        });
+
+        peer.on("error", (err) => {
+            showStatus("❌ " + err.type, "err");
+            console.error(err);
+        });
+
+    } catch (err) {
+        console.error(err);
+        showStatus("❌ " + err.message, "err");
+    }
+}
+
+/* ===== المشاهد ===== */
+async function watchBroadcast(peerId) {
+    showStatus("📡 جاري الاتصال...", "wait");
+    startBtn.style.display = "none";
+
+    peer = new Peer(undefined, getPeerOptions());
+
+    peer.on("open", () => {
+        call = peer.call(peerId, new MediaStream());
+        call.on("stream", (remoteStream) => {
+            video.srcObject = remoteStream;
+            video.muted = false;
+            video.play();
+            showStatus("✅ متصل - بث مباشر", "ok");
+        });
+        call.on("close", () => showStatus("📴 انتهى البث", "wait"));
+    });
+
+    peer.on("error", (err) => {
+        showStatus("❌ " + err.type, "err");
+        console.error(err);
+    });
+}
+
+window.addEventListener("load", () => {
+    const params = new URLSearchParams(window.location.search);
+    const peerId = params.get("id");
+
+    if (peerId) {
+        watchBroadcast(peerId);
+    } else {
+        startBtn.onclick = startBroadcast;
+    }
+});
+</script>
+</body>
+</html>
